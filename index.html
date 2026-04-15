@@ -1,0 +1,1126 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>관주 일정 관리</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --green-dark: #2d5a27;
+    --green-mid: #4a8c3f;
+    --green-light: #7ab648;
+    --green-pale: #c8e6b8;
+    --cream: #f7f4ee;
+    --cream-dark: #ede8de;
+    --brown: #7a5c3a;
+    --brown-light: #c4a882;
+    --text-dark: #1e2d1a;
+    --text-mid: #4a5e44;
+    --text-light: #8a9e82;
+    --white: #ffffff;
+    --shadow: 0 2px 16px rgba(45,90,39,0.10);
+    --shadow-lg: 0 8px 32px rgba(45,90,39,0.18);
+    --radius: 14px;
+    --radius-sm: 8px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    font-family: 'Noto Sans KR', sans-serif;
+    background: var(--cream);
+    color: var(--text-dark);
+    min-height: 100vh;
+    max-width: 480px;
+    margin: 0 auto;
+    position: relative;
+  }
+
+  /* ── LOADING ── */
+  .loading-overlay {
+    position: fixed;
+    inset: 0;
+    background: var(--cream);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+    transition: opacity 0.3s;
+  }
+  .loading-overlay.hidden { opacity: 0; pointer-events: none; }
+  .loading-spinner {
+    width: 40px; height: 40px;
+    border: 4px solid var(--green-pale);
+    border-top-color: var(--green-dark);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  .loading-text { margin-top: 14px; color: var(--text-mid); font-size: 14px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── HEADER ── */
+  .header {
+    background: var(--green-dark);
+    color: var(--white);
+    padding: 18px 20px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.15);
+  }
+  .header-title { font-size: 18px; font-weight: 700; letter-spacing: -0.3px; }
+  .header-subtitle { font-size: 11px; font-weight: 300; opacity: 0.7; margin-top: 2px; }
+  .header-right { display: flex; align-items: center; gap: 8px; }
+  .header-icon { font-size: 26px; }
+  .sync-status {
+    font-size: 10px;
+    padding: 3px 8px;
+    border-radius: 10px;
+    font-weight: 600;
+  }
+  .sync-status.online { background: rgba(122,182,72,0.3); color: #c8e6b8; }
+  .sync-status.offline { background: rgba(255,138,138,0.3); color: #ff8a8a; }
+
+  /* ── TAB NAV ── */
+  .tab-nav {
+    display: flex;
+    background: var(--white);
+    border-bottom: 2px solid var(--cream-dark);
+    position: sticky;
+    top: 70px;
+    z-index: 99;
+  }
+  .tab-btn {
+    flex: 1;
+    padding: 12px 0;
+    border: none;
+    background: none;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-light);
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -2px;
+  }
+  .tab-btn.active { color: var(--green-dark); border-bottom-color: var(--green-dark); }
+
+  /* ── VIEWS ── */
+  .view { display: none; padding: 16px; padding-bottom: 100px; }
+  .view.active { display: block; }
+
+  /* ── CALENDAR ── */
+  .cal-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+  }
+  .cal-nav-btn {
+    background: none;
+    border: none;
+    font-size: 22px;
+    cursor: pointer;
+    color: var(--green-dark);
+    padding: 4px 10px;
+    border-radius: 8px;
+    transition: background 0.2s;
+  }
+  .cal-nav-btn:active { background: var(--green-pale); }
+  .cal-month-label { font-size: 17px; font-weight: 700; color: var(--text-dark); }
+
+  .cal-grid {
+    background: var(--white);
+    border-radius: var(--radius);
+    overflow: hidden;
+    box-shadow: var(--shadow);
+  }
+  .cal-weekdays {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    background: var(--green-dark);
+  }
+  .cal-weekday {
+    text-align: center;
+    padding: 8px 0;
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(255,255,255,0.8);
+  }
+  .cal-weekday:first-child { color: #ff8a8a; }
+  .cal-weekday:last-child { color: #8acaff; }
+
+  .cal-days {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 1px;
+    background: var(--cream-dark);
+  }
+  .cal-day {
+    background: var(--white);
+    min-height: 58px;
+    padding: 5px 4px 4px;
+    cursor: pointer;
+    transition: background 0.15s;
+    position: relative;
+  }
+  .cal-day:active { background: var(--green-pale); }
+  .cal-day.empty { background: var(--cream); cursor: default; }
+  .cal-day.today .day-num { background: var(--green-dark); color: white; border-radius: 50%; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; }
+  .cal-day.other-month .day-num { color: var(--text-light); }
+  .day-num {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-dark);
+    width: 24px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 2px;
+  }
+  .cal-day.sunday .day-num { color: #e05050; }
+  .cal-day.saturday .day-num { color: #4080c0; }
+  .day-dots {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 1px 2px;
+  }
+  .day-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .day-label {
+    font-size: 9px;
+    color: var(--green-dark);
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.2;
+  }
+
+  /* ── MONTH SUMMARY ── */
+  .month-summary {
+    margin-top: 16px;
+    background: var(--white);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    box-shadow: var(--shadow);
+  }
+  .summary-title { font-size: 13px; font-weight: 700; color: var(--text-mid); margin-bottom: 10px; }
+  .summary-stats { display: flex; gap: 10px; }
+  .stat-box {
+    flex: 1;
+    background: var(--cream);
+    border-radius: var(--radius-sm);
+    padding: 10px;
+    text-align: center;
+  }
+  .stat-num { font-size: 22px; font-weight: 700; color: var(--green-dark); }
+  .stat-label { font-size: 10px; color: var(--text-light); margin-top: 2px; }
+
+  /* ── RECENT RECORDS ── */
+  .recent-records { margin-top: 14px; }
+  .section-title { font-size: 13px; font-weight: 700; color: var(--text-mid); margin-bottom: 10px; }
+  .record-card {
+    background: var(--white);
+    border-radius: var(--radius);
+    padding: 14px;
+    box-shadow: var(--shadow);
+    margin-bottom: 10px;
+    border-left: 4px solid var(--green-light);
+    position: relative;
+  }
+  .record-card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; }
+  .record-date-loc { }
+  .record-date { font-size: 11px; color: var(--text-light); }
+  .record-loc { font-size: 15px; font-weight: 700; color: var(--text-dark); }
+  .record-water { font-size: 12px; color: var(--green-mid); font-weight: 600; margin-top: 2px; }
+  .record-recipe-badge {
+    background: var(--green-pale);
+    color: var(--green-dark);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 20px;
+    white-space: nowrap;
+  }
+  .record-items { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .record-item-tag {
+    background: var(--cream-dark);
+    color: var(--text-mid);
+    font-size: 11px;
+    padding: 3px 9px;
+    border-radius: 12px;
+    font-weight: 500;
+  }
+  .record-note { font-size: 11px; color: var(--text-light); margin-top: 6px; font-style: italic; }
+  .record-actions { display: flex; gap: 8px; margin-top: 10px; justify-content: flex-end; }
+  .btn-sm {
+    border: none;
+    padding: 5px 12px;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .btn-del { background: #fde8e8; color: #c0392b; }
+  .btn-edit { background: var(--cream-dark); color: var(--text-mid); }
+
+  /* ── RECIPES VIEW ── */
+  .recipe-card {
+    background: var(--white);
+    border-radius: var(--radius);
+    padding: 14px;
+    box-shadow: var(--shadow);
+    margin-bottom: 10px;
+    border-left: 4px solid var(--brown-light);
+  }
+  .recipe-name { font-size: 16px; font-weight: 700; color: var(--text-dark); margin-bottom: 8px; }
+  .recipe-items { display: flex; flex-direction: column; gap: 5px; }
+  .recipe-item-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .recipe-item-name { color: var(--text-mid); flex: 1; }
+  .recipe-item-amount { font-weight: 700; color: var(--green-dark); }
+  .recipe-actions { display: flex; gap: 8px; margin-top: 12px; justify-content: flex-end; }
+
+  /* ── LOCATIONS VIEW ── */
+  .loc-card {
+    background: var(--white);
+    border-radius: var(--radius);
+    padding: 14px;
+    box-shadow: var(--shadow);
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-left: 4px solid var(--brown);
+  }
+  .loc-icon { font-size: 22px; }
+  .loc-info { flex: 1; }
+  .loc-name { font-size: 15px; font-weight: 700; color: var(--text-dark); }
+  .loc-water { font-size: 12px; color: var(--green-mid); margin-top: 2px; }
+  .loc-actions { display: flex; gap: 6px; }
+
+  /* ── FAB ── */
+  .fab {
+    position: fixed;
+    bottom: 24px;
+    right: 50%;
+    transform: translateX(50%);
+    max-width: 480px;
+    width: calc(100% - 32px);
+    background: var(--green-dark);
+    color: white;
+    border: none;
+    border-radius: 16px;
+    padding: 16px;
+    font-size: 15px;
+    font-weight: 700;
+    font-family: inherit;
+    cursor: pointer;
+    box-shadow: 0 4px 20px rgba(45,90,39,0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: transform 0.15s, box-shadow 0.15s;
+    z-index: 200;
+  }
+  .fab:active { transform: translateX(50%) scale(0.97); }
+
+  /* ── MODAL ── */
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.5);
+    z-index: 300;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: var(--white);
+    border-radius: 20px 20px 0 0;
+    padding: 20px;
+    width: 100%;
+    max-width: 480px;
+    max-height: 90vh;
+    overflow-y: auto;
+    animation: slideUp 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  @keyframes slideUp {
+    from { transform: translateY(100%); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+  .modal-handle {
+    width: 40px;
+    height: 4px;
+    background: var(--cream-dark);
+    border-radius: 2px;
+    margin: 0 auto 16px;
+  }
+  .modal-title { font-size: 17px; font-weight: 700; margin-bottom: 18px; color: var(--text-dark); }
+
+  /* ── FORM ── */
+  .form-group { margin-bottom: 14px; }
+  .form-label { font-size: 12px; font-weight: 700; color: var(--text-mid); margin-bottom: 6px; display: block; text-transform: uppercase; letter-spacing: 0.5px; }
+  .form-input {
+    width: 100%;
+    border: 2px solid var(--cream-dark);
+    border-radius: var(--radius-sm);
+    padding: 11px 13px;
+    font-size: 14px;
+    font-family: inherit;
+    color: var(--text-dark);
+    background: var(--cream);
+    outline: none;
+    transition: border-color 0.2s;
+    appearance: none;
+  }
+  .form-input:focus { border-color: var(--green-light); background: var(--white); }
+  .form-select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%234a5e44' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 13px center; padding-right: 36px; }
+
+  /* Recipe items builder */
+  .recipe-items-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+  .recipe-item-input-row { display: flex; gap: 6px; align-items: center; }
+  .recipe-item-input-row .form-input { margin: 0; }
+  .btn-remove-item { background: #fde8e8; color: #c0392b; border: none; border-radius: 6px; padding: 8px 10px; font-size: 14px; cursor: pointer; flex-shrink: 0; }
+  .btn-add-item { background: var(--cream-dark); color: var(--text-mid); border: none; border-radius: 8px; padding: 9px 14px; font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; width: 100%; text-align: center; }
+
+  .btn-primary {
+    background: var(--green-dark);
+    color: white;
+    border: none;
+    border-radius: 12px;
+    padding: 14px;
+    font-size: 15px;
+    font-weight: 700;
+    font-family: inherit;
+    cursor: pointer;
+    width: 100%;
+    transition: opacity 0.2s;
+  }
+  .btn-primary:active { opacity: 0.8; }
+  .btn-cancel { background: var(--cream-dark); color: var(--text-mid); border: none; border-radius: 12px; padding: 14px; font-size: 15px; font-weight: 600; font-family: inherit; cursor: pointer; width: 100%; margin-top: 8px; }
+
+  /* Day detail modal */
+  .day-records-list { display: flex; flex-direction: column; gap: 10px; }
+  .day-record-item { background: var(--cream); border-radius: var(--radius-sm); padding: 12px; border-left: 3px solid var(--green-light); }
+  .day-record-loc { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+  .day-record-water { font-size: 12px; color: var(--green-mid); margin-bottom: 6px; }
+  .day-record-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+  .no-data { text-align: center; padding: 30px; color: var(--text-light); font-size: 14px; }
+
+  /* Color dots for locations */
+  .dot-colors { --c0:#4a8c3f;--c1:#e07b39;--c2:#5b6fc2;--c3:#c25b8a;--c4:#3fa0c2;--c5:#8a5bc2; }
+
+  .empty-state { text-align: center; padding: 40px 20px; color: var(--text-light); }
+  .empty-icon { font-size: 40px; margin-bottom: 12px; }
+  .empty-msg { font-size: 14px; line-height: 1.6; }
+</style>
+</head>
+<body class="dot-colors">
+
+<!-- LOADING OVERLAY -->
+<div class="loading-overlay" id="loading-overlay">
+  <div class="loading-spinner"></div>
+  <div class="loading-text">데이터 불러오는 중...</div>
+</div>
+
+<!-- HEADER -->
+<div class="header">
+  <div>
+    <div class="header-title">🌱 관주 일정 관리</div>
+    <div class="header-subtitle">비료 & 물관리 스케줄</div>
+  </div>
+  <div class="header-right">
+    <span class="sync-status" id="sync-status">...</span>
+    <div class="header-icon">💧</div>
+  </div>
+</div>
+
+<!-- TAB NAV -->
+<div class="tab-nav">
+  <button class="tab-btn active" onclick="switchTab('calendar')">📅 달력</button>
+  <button class="tab-btn" onclick="switchTab('records')">📋 기록</button>
+  <button class="tab-btn" onclick="switchTab('recipes')">🧪 레시피</button>
+  <button class="tab-btn" onclick="switchTab('locations')">📍 구역</button>
+</div>
+
+<!-- ── CALENDAR VIEW ── -->
+<div id="view-calendar" class="view active">
+  <div class="cal-nav">
+    <button class="cal-nav-btn" onclick="changeMonth(-1)">‹</button>
+    <div class="cal-month-label" id="cal-month-label"></div>
+    <button class="cal-nav-btn" onclick="changeMonth(1)">›</button>
+  </div>
+  <div class="cal-grid">
+    <div class="cal-weekdays">
+      <div class="cal-weekday">일</div><div class="cal-weekday">월</div>
+      <div class="cal-weekday">화</div><div class="cal-weekday">수</div>
+      <div class="cal-weekday">목</div><div class="cal-weekday">금</div>
+      <div class="cal-weekday">토</div>
+    </div>
+    <div class="cal-days" id="cal-days"></div>
+  </div>
+
+  <div class="month-summary">
+    <div class="summary-title">📊 이번 달 현황</div>
+    <div class="summary-stats">
+      <div class="stat-box"><div class="stat-num" id="stat-total">0</div><div class="stat-label">총 관주 횟수</div></div>
+      <div class="stat-box"><div class="stat-num" id="stat-locs">0</div><div class="stat-label">관리 구역수</div></div>
+      <div class="stat-box"><div class="stat-num" id="stat-days">0</div><div class="stat-label">관주 일수</div></div>
+    </div>
+  </div>
+
+  <div class="recent-records">
+    <div class="section-title">🕐 최근 기록</div>
+    <div id="recent-list"></div>
+  </div>
+</div>
+
+<!-- ── RECORDS VIEW ── -->
+<div id="view-records" class="view">
+  <div class="section-title">📋 전체 관주 기록</div>
+  <div id="records-list"></div>
+</div>
+
+<!-- ── RECIPES VIEW ── -->
+<div id="view-recipes" class="view">
+  <div class="section-title">🧪 등록된 레시피</div>
+  <div id="recipes-list"></div>
+</div>
+
+<!-- ── LOCATIONS VIEW ── -->
+<div id="view-locations" class="view">
+  <div class="section-title">📍 관리 구역</div>
+  <div id="locations-list"></div>
+</div>
+
+<!-- FAB -->
+<button class="fab" id="fab-btn" onclick="handleFab()">
+  <span>＋</span> <span id="fab-label">관주 기록 추가</span>
+</button>
+
+<!-- ======== MODALS ======== -->
+
+<!-- Add Record Modal -->
+<div class="modal-overlay" id="modal-record">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">💧 관주 기록 추가</div>
+    <div class="form-group">
+      <label class="form-label">날짜</label>
+      <input type="date" class="form-input" id="rec-date">
+    </div>
+    <div class="form-group">
+      <label class="form-label">구역</label>
+      <select class="form-input form-select" id="rec-loc">
+        <option value="">구역 선택</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">레시피</label>
+      <select class="form-input form-select" id="rec-recipe">
+        <option value="">레시피 선택 (선택사항)</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">메모</label>
+      <input type="text" class="form-input" id="rec-note" placeholder="특이사항, 날씨 등...">
+    </div>
+    <button class="btn-primary" onclick="saveRecord()">✅ 저장하기</button>
+    <button class="btn-cancel" onclick="closeModal('modal-record')">취소</button>
+  </div>
+</div>
+
+<!-- Add Recipe Modal -->
+<div class="modal-overlay" id="modal-recipe">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="recipe-modal-title">🧪 레시피 등록</div>
+    <div class="form-group">
+      <label class="form-label">레시피 이름</label>
+      <input type="text" class="form-input" id="rcp-name" placeholder="예) 1차 비료, 생장촉진제...">
+    </div>
+    <div class="form-group">
+      <label class="form-label">재료 목록</label>
+      <div class="recipe-items-list" id="rcp-items-list"></div>
+      <button class="btn-add-item" onclick="addRecipeItemInput()">＋ 재료 추가</button>
+    </div>
+    <div class="form-group">
+      <label class="form-label">메모</label>
+      <input type="text" class="form-input" id="rcp-note" placeholder="사용 시기, 주의사항...">
+    </div>
+    <button class="btn-primary" onclick="saveRecipe()">✅ 저장하기</button>
+    <button class="btn-cancel" onclick="closeModal('modal-recipe')">취소</button>
+  </div>
+</div>
+
+<!-- Add Location Modal -->
+<div class="modal-overlay" id="modal-location">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">📍 구역 등록</div>
+    <div class="form-group">
+      <label class="form-label">구역명</label>
+      <input type="text" class="form-input" id="loc-name" placeholder="예) 집앞5동, 온실1동...">
+    </div>
+    <div class="form-group">
+      <label class="form-label">동당 물 공급 시간 (분)</label>
+      <input type="number" class="form-input" id="loc-water" placeholder="10" min="1">
+    </div>
+    <div class="form-group">
+      <label class="form-label">동 수</label>
+      <input type="number" class="form-input" id="loc-count" placeholder="1" min="1">
+    </div>
+    <button class="btn-primary" onclick="saveLocation()">✅ 저장하기</button>
+    <button class="btn-cancel" onclick="closeModal('modal-location')">취소</button>
+  </div>
+</div>
+
+<!-- Day Detail Modal -->
+<div class="modal-overlay" id="modal-day">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="day-modal-title"></div>
+    <div id="day-records-content"></div>
+    <button class="btn-primary" style="margin-top:14px" onclick="openRecordModal(); closeModal('modal-day')">＋ 이 날 기록 추가</button>
+    <button class="btn-cancel" onclick="closeModal('modal-day')">닫기</button>
+  </div>
+</div>
+
+<!-- Firebase SDK (Modular CDN) -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
+  import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+
+  // ============================================================
+  // 🔧 Firebase 설정 - 아래 값을 본인의 Firebase 프로젝트 설정으로 교체하세요
+  // Firebase Console > 프로젝트 설정 > 일반 > 내 앱 > SDK 설정 및 구성
+  // ============================================================
+  const firebaseConfig = {
+    apiKey: "AIzaSyCvyB0k-D2OG6rG_TRGsg6wmtp5AsiM58Q",
+    authDomain: "farm-schedule-c72f8.firebaseapp.com",
+    projectId: "farm-schedule-c72f8",
+    storageBucket: "farm-schedule-c72f8.firebasestorage.app",
+    messagingSenderId: "537649815530",
+    appId: "1:537649815530:web:d5b1a1975191b4300f5c93"
+  };
+  // ============================================================
+
+  let db = null;
+  let firebaseReady = false;
+
+  // Firebase 초기화 시도
+  try {
+    if (firebaseConfig.apiKey && !firebaseConfig.apiKey.includes('여기에')) {
+      const app = initializeApp(firebaseConfig);
+      db = getFirestore(app);
+      firebaseReady = true;
+      console.log('Firebase 연결 성공');
+    } else {
+      console.warn('Firebase 설정이 아직 입력되지 않았습니다. localStorage 모드로 동작합니다.');
+    }
+  } catch (e) {
+    console.error('Firebase 초기화 실패:', e);
+  }
+
+  // ─── DATA ───
+  let data = {
+    records: [],
+    recipes: [],
+    locations: []
+  };
+
+  const LOC_COLORS = ['#4a8c3f','#e07b39','#5b6fc2','#c25b8a','#3fa0c2','#8a5bc2','#c2963f','#39b08f'];
+  const FIRESTORE_DOC = 'farm_data/main';
+
+  function updateSyncStatus(status) {
+    const el = document.getElementById('sync-status');
+    if (status === 'online') {
+      el.textContent = '클라우드';
+      el.className = 'sync-status online';
+    } else {
+      el.textContent = '로컬';
+      el.className = 'sync-status offline';
+    }
+  }
+
+  async function save() {
+    // 항상 localStorage에 백업
+    localStorage.setItem('farm_schedule_v2', JSON.stringify(data));
+
+    // Firestore에 저장
+    if (firebaseReady && db) {
+      try {
+        const ref = doc(db, 'farm_data', 'main');
+        await setDoc(ref, {
+          records: data.records,
+          recipes: data.recipes,
+          locations: data.locations,
+          updatedAt: new Date().toISOString()
+        });
+        updateSyncStatus('online');
+      } catch (e) {
+        console.error('Firestore 저장 실패:', e);
+        updateSyncStatus('offline');
+      }
+    }
+  }
+
+  async function load() {
+    let loaded = false;
+
+    // Firestore에서 먼저 로드 시도
+    if (firebaseReady && db) {
+      try {
+        const ref = doc(db, 'farm_data', 'main');
+        const snap = await getDoc(ref);
+        if (snap.exists()) {
+          const d = snap.data();
+          data.records = d.records || [];
+          data.recipes = d.recipes || [];
+          data.locations = d.locations || [];
+          loaded = true;
+          updateSyncStatus('online');
+          // localStorage에도 동기화
+          localStorage.setItem('farm_schedule_v2', JSON.stringify(data));
+        } else {
+          // Firestore에 데이터 없음 → localStorage에서 마이그레이션
+          const s = localStorage.getItem('farm_schedule_v2');
+          if (s) {
+            data = JSON.parse(s);
+            loaded = true;
+            await save(); // Firestore에 업로드
+          }
+          updateSyncStatus('online');
+        }
+      } catch (e) {
+        console.error('Firestore 로드 실패:', e);
+        updateSyncStatus('offline');
+      }
+    }
+
+    // Firestore 실패 또는 미설정 시 localStorage에서 로드
+    if (!loaded) {
+      try {
+        const s = localStorage.getItem('farm_schedule_v2');
+        if (s) data = JSON.parse(s);
+      } catch(e) {}
+      updateSyncStatus(firebaseReady ? 'offline' : 'offline');
+    }
+
+    // 초기 샘플 데이터
+    if (!data.locations.length && !data.recipes.length) {
+      data.locations = [{ id: uid(), name: '집앞5동', waterMin: 10, count: 5 }];
+      data.recipes = [{
+        id: uid(),
+        name: '1차 비료',
+        items: [
+          { name: '효소', amount: '100cc' },
+          { name: '퍼카스', amount: '100g' },
+          { name: 'HB101', amount: '30cc' }
+        ],
+        note: '생장 초기 사용'
+      }];
+      await save();
+    }
+  }
+
+  function uid() { return Math.random().toString(36).substr(2,9); }
+  function today() { return new Date().toISOString().split('T')[0]; }
+  function fmtDate(d) {
+    const dt = new Date(d + 'T00:00:00');
+    return `${dt.getFullYear()}년 ${dt.getMonth()+1}월 ${dt.getDate()}일`;
+  }
+  function fmtDateShort(d) {
+    const dt = new Date(d + 'T00:00:00');
+    return `${dt.getMonth()+1}/${dt.getDate()}`;
+  }
+
+  // ─── TABS ───
+  let currentTab = 'calendar';
+  function switchTab(tab) {
+    currentTab = tab;
+    document.querySelectorAll('.tab-btn').forEach((b,i) => {
+      b.classList.toggle('active', ['calendar','records','recipes','locations'][i] === tab);
+    });
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.getElementById('view-'+tab).classList.add('active');
+    const labels = { calendar: '관주 기록 추가', records: '관주 기록 추가', recipes: '레시피 등록', locations: '구역 등록' };
+    document.getElementById('fab-label').textContent = labels[tab];
+    renderCurrentView();
+  }
+
+  function handleFab() {
+    if (currentTab === 'recipes') { openRecipeModal(); return; }
+    if (currentTab === 'locations') { openLocationModal(); return; }
+    openRecordModal();
+  }
+
+  // ─── CALENDAR ───
+  let calYear = new Date().getFullYear();
+  let calMonth = new Date().getMonth();
+
+  function changeMonth(d) { calMonth += d; if (calMonth > 11) { calMonth=0; calYear++; } if (calMonth < 0) { calMonth=11; calYear--; } renderCalendar(); }
+
+  function renderCalendar() {
+    const lbl = `${calYear}년 ${calMonth+1}월`;
+    document.getElementById('cal-month-label').textContent = lbl;
+
+    const firstDay = new Date(calYear, calMonth, 1).getDay();
+    const daysInMonth = new Date(calYear, calMonth+1, 0).getDate();
+    const todayStr = today();
+
+    const recByDate = {};
+    data.records.forEach(r => {
+      const [y,m] = r.date.split('-').map(Number);
+      if (y===calYear && m-1===calMonth) {
+        if (!recByDate[r.date]) recByDate[r.date] = [];
+        recByDate[r.date].push(r);
+      }
+    });
+
+    let html = '';
+    for (let i=0;i<firstDay;i++) html += '<div class="cal-day empty"></div>';
+
+    for (let d=1;d<=daysInMonth;d++) {
+      const dateStr = `${calYear}-${String(calMonth+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+      const dow = new Date(dateStr + 'T00:00:00').getDay();
+      const recs = recByDate[dateStr] || [];
+      const isToday = dateStr === todayStr;
+
+      let cls = 'cal-day';
+      if (dow===0) cls += ' sunday';
+      if (dow===6) cls += ' saturday';
+      if (isToday) cls += ' today';
+
+      let dotsHtml = '';
+      if (recs.length > 0) {
+        const shown = recs.slice(0,4);
+        const dots = shown.map(r => {
+          const loc = data.locations.find(l => l.id === r.locationId);
+          const locIdx = data.locations.indexOf(loc);
+          const color = LOC_COLORS[locIdx % LOC_COLORS.length] || '#4a8c3f';
+          return `<div class="day-dot" style="background:${color}"></div>`;
+        }).join('');
+        dotsHtml = `<div class="day-dots">${dots}</div>`;
+        if (recs.length > 0) {
+          const loc = data.locations.find(l => l.id === recs[0].locationId);
+          if (loc) dotsHtml += `<div class="day-label">${loc.name.substring(0,4)}</div>`;
+        }
+      }
+
+      html += `<div class="${cls}" onclick="window._openDayDetail('${dateStr}')">
+        <div class="day-num">${d}</div>
+        ${dotsHtml}
+      </div>`;
+    }
+    document.getElementById('cal-days').innerHTML = html;
+
+    const monthRecs = data.records.filter(r => { const [y,m]=r.date.split('-').map(Number); return y===calYear && m-1===calMonth; });
+    const uniqueLocIds = [...new Set(monthRecs.map(r => r.locationId))];
+    const uniqueDays = [...new Set(monthRecs.map(r => r.date))];
+    document.getElementById('stat-total').textContent = monthRecs.length;
+    document.getElementById('stat-locs').textContent = uniqueLocIds.length;
+    document.getElementById('stat-days').textContent = uniqueDays.length;
+
+    renderRecentRecords();
+  }
+
+  function renderRecentRecords() {
+    const recent = [...data.records].sort((a,b) => b.date.localeCompare(a.date)).slice(0,5);
+    const el = document.getElementById('recent-list');
+    if (!recent.length) { el.innerHTML = '<div class="no-data">아직 관주 기록이 없어요</div>'; return; }
+    el.innerHTML = recent.map(r => recordCardHTML(r)).join('');
+  }
+
+  // ─── RECORDS ───
+  function renderRecords() {
+    const sorted = [...data.records].sort((a,b) => b.date.localeCompare(a.date));
+    const el = document.getElementById('records-list');
+    if (!sorted.length) {
+      el.innerHTML = '<div class="empty-state"><div class="empty-icon">📋</div><div class="empty-msg">관주 기록이 없습니다.<br>아래 버튼으로 추가해보세요!</div></div>';
+      return;
+    }
+    el.innerHTML = sorted.map(r => recordCardHTML(r)).join('');
+  }
+
+  function recordCardHTML(r) {
+    const loc = data.locations.find(l => l.id === r.locationId);
+    const recipe = data.recipes.find(rc => rc.id === r.recipeId);
+    const locIdx = data.locations.indexOf(loc);
+    const color = LOC_COLORS[locIdx % LOC_COLORS.length] || '#4a8c3f';
+    const waterInfo = loc ? `💧 동당 ${loc.waterMin}분 × ${loc.count}동 = 총 ${loc.waterMin * loc.count}분` : '';
+    const itemTags = recipe ? recipe.items.map(it => `<span class="record-item-tag">${it.name} ${it.amount}</span>`).join('') : '';
+    return `<div class="record-card" style="border-left-color:${color}">
+      <div class="record-card-header">
+        <div class="record-date-loc">
+          <div class="record-date">📅 ${fmtDate(r.date)}</div>
+          <div class="record-loc">📍 ${loc ? loc.name : '알수없음'}</div>
+          <div class="record-water">${waterInfo}</div>
+        </div>
+        ${recipe ? `<div class="record-recipe-badge">🧪 ${recipe.name}</div>` : ''}
+      </div>
+      ${itemTags ? `<div class="record-items">${itemTags}</div>` : ''}
+      ${r.note ? `<div class="record-note">📝 ${r.note}</div>` : ''}
+      <div class="record-actions">
+        <button class="btn-sm btn-del" onclick="window._deleteRecord('${r.id}')">🗑 삭제</button>
+      </div>
+    </div>`;
+  }
+
+  async function deleteRecord(id) {
+    if (!confirm('이 기록을 삭제할까요?')) return;
+    data.records = data.records.filter(r => r.id !== id);
+    await save();
+    renderCurrentView();
+    renderCalendar();
+  }
+
+  // ─── RECIPES ───
+  function renderRecipes() {
+    const el = document.getElementById('recipes-list');
+    if (!data.recipes.length) {
+      el.innerHTML = '<div class="empty-state"><div class="empty-icon">🧪</div><div class="empty-msg">등록된 레시피가 없습니다.<br>아래 버튼으로 추가해보세요!</div></div>';
+      return;
+    }
+    el.innerHTML = data.recipes.map(r => `
+      <div class="recipe-card">
+        <div class="recipe-name">🧪 ${r.name}</div>
+        <div class="recipe-items">
+          ${r.items.map(it => `<div class="recipe-item-row"><span class="recipe-item-name">• ${it.name}</span><span class="recipe-item-amount">${it.amount}</span></div>`).join('')}
+        </div>
+        ${r.note ? `<div class="record-note" style="margin-top:8px">📝 ${r.note}</div>` : ''}
+        <div class="recipe-actions">
+          <button class="btn-sm btn-del" onclick="window._deleteRecipe('${r.id}')">🗑 삭제</button>
+          <button class="btn-sm btn-edit" onclick="window._editRecipe('${r.id}')">✏️ 수정</button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  async function deleteRecipe(id) {
+    if (!confirm('이 레시피를 삭제할까요?')) return;
+    data.recipes = data.recipes.filter(r => r.id !== id);
+    await save();
+    renderRecipes();
+  }
+
+  let editingRecipeId = null;
+  function openRecipeModal(id) {
+    editingRecipeId = id || null;
+    const rec = id ? data.recipes.find(r=>r.id===id) : null;
+    document.getElementById('recipe-modal-title').textContent = rec ? '🧪 레시피 수정' : '🧪 레시피 등록';
+    document.getElementById('rcp-name').value = rec ? rec.name : '';
+    document.getElementById('rcp-note').value = rec ? (rec.note||'') : '';
+    const list = document.getElementById('rcp-items-list');
+    list.innerHTML = '';
+    const items = rec ? rec.items : [{ name:'', amount:'' }];
+    items.forEach(it => addRecipeItemInput(it.name, it.amount));
+    openModal('modal-recipe');
+  }
+
+  function editRecipe(id) { openRecipeModal(id); }
+
+  function addRecipeItemInput(name='', amount='') {
+    const row = document.createElement('div');
+    row.className = 'recipe-item-input-row';
+    row.innerHTML = `
+      <input type="text" class="form-input" placeholder="재료명 (예: 효소)" value="${name}" style="flex:1.5">
+      <input type="text" class="form-input" placeholder="용량 (예: 100cc)" value="${amount}" style="flex:1">
+      <button class="btn-remove-item" onclick="this.parentElement.remove()">✕</button>
+    `;
+    document.getElementById('rcp-items-list').appendChild(row);
+  }
+
+  async function saveRecipe() {
+    const name = document.getElementById('rcp-name').value.trim();
+    if (!name) { alert('레시피 이름을 입력해주세요'); return; }
+    const rows = document.querySelectorAll('#rcp-items-list .recipe-item-input-row');
+    const items = [];
+    rows.forEach(row => {
+      const inputs = row.querySelectorAll('input');
+      const n = inputs[0].value.trim(), a = inputs[1].value.trim();
+      if (n) items.push({ name: n, amount: a });
+    });
+    if (!items.length) { alert('재료를 최소 1개 입력해주세요'); return; }
+    const note = document.getElementById('rcp-note').value.trim();
+
+    if (editingRecipeId) {
+      const idx = data.recipes.findIndex(r=>r.id===editingRecipeId);
+      if (idx>=0) data.recipes[idx] = { ...data.recipes[idx], name, items, note };
+    } else {
+      data.recipes.push({ id: uid(), name, items, note });
+    }
+    await save();
+    closeModal('modal-recipe');
+    renderRecipes();
+  }
+
+  // ─── LOCATIONS ───
+  function renderLocations() {
+    const el = document.getElementById('locations-list');
+    if (!data.locations.length) {
+      el.innerHTML = '<div class="empty-state"><div class="empty-icon">📍</div><div class="empty-msg">등록된 구역이 없습니다.<br>아래 버튼으로 추가해보세요!</div></div>';
+      return;
+    }
+    el.innerHTML = data.locations.map((l,i) => {
+      const color = LOC_COLORS[i % LOC_COLORS.length];
+      const totalMin = (l.waterMin||0) * (l.count||1);
+      return `<div class="loc-card" style="border-left-color:${color}">
+        <div class="loc-icon" style="color:${color}">📍</div>
+        <div class="loc-info">
+          <div class="loc-name">${l.name}</div>
+          <div class="loc-water">💧 동당 ${l.waterMin}분 × ${l.count}동 = 총 ${totalMin}분</div>
+        </div>
+        <div class="loc-actions">
+          <button class="btn-sm btn-del" onclick="window._deleteLocation('${l.id}')">🗑</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function openLocationModal() {
+    document.getElementById('loc-name').value = '';
+    document.getElementById('loc-water').value = '';
+    document.getElementById('loc-count').value = '';
+    openModal('modal-location');
+  }
+
+  async function saveLocation() {
+    const name = document.getElementById('loc-name').value.trim();
+    const waterMin = parseInt(document.getElementById('loc-water').value) || 10;
+    const count = parseInt(document.getElementById('loc-count').value) || 1;
+    if (!name) { alert('구역명을 입력해주세요'); return; }
+    data.locations.push({ id: uid(), name, waterMin, count });
+    await save();
+    closeModal('modal-location');
+    renderLocations();
+  }
+
+  async function deleteLocation(id) {
+    if (!confirm('이 구역을 삭제할까요?\n연결된 기록은 유지됩니다.')) return;
+    data.locations = data.locations.filter(l => l.id !== id);
+    await save();
+    renderLocations();
+  }
+
+  // ─── RECORD MODAL ───
+  let prefillDate = null;
+  function openRecordModal(dateStr) {
+    prefillDate = dateStr || null;
+    const locSel = document.getElementById('rec-loc');
+    locSel.innerHTML = '<option value="">구역 선택</option>' + data.locations.map(l=>`<option value="${l.id}">${l.name}</option>`).join('');
+    const rcpSel = document.getElementById('rec-recipe');
+    rcpSel.innerHTML = '<option value="">레시피 선택 (선택사항)</option>' + data.recipes.map(r=>`<option value="${r.id}">${r.name}</option>`).join('');
+    document.getElementById('rec-date').value = dateStr || today();
+    document.getElementById('rec-note').value = '';
+    openModal('modal-record');
+  }
+
+  async function saveRecord() {
+    const date = document.getElementById('rec-date').value;
+    const locationId = document.getElementById('rec-loc').value;
+    const recipeId = document.getElementById('rec-recipe').value;
+    const note = document.getElementById('rec-note').value.trim();
+    if (!date) { alert('날짜를 선택해주세요'); return; }
+    if (!locationId) { alert('구역을 선택해주세요'); return; }
+    data.records.push({ id: uid(), date, locationId, recipeId: recipeId || null, note });
+    await save();
+    closeModal('modal-record');
+    renderCalendar();
+    renderCurrentView();
+  }
+
+  // ─── DAY DETAIL ───
+  function openDayDetail(dateStr) {
+    const recs = data.records.filter(r => r.date === dateStr);
+    document.getElementById('day-modal-title').textContent = `📅 ${fmtDate(dateStr)}`;
+    prefillDate = dateStr;
+    const el = document.getElementById('day-records-content');
+    if (!recs.length) {
+      el.innerHTML = '<div class="no-data" style="padding:20px 0">이 날 관주 기록이 없습니다</div>';
+    } else {
+      el.innerHTML = `<div class="day-records-list">${recs.map(r => {
+        const loc = data.locations.find(l=>l.id===r.locationId);
+        const recipe = data.recipes.find(rc=>rc.id===r.recipeId);
+        const locIdx = data.locations.indexOf(loc);
+        const color = LOC_COLORS[locIdx%LOC_COLORS.length]||'#4a8c3f';
+        const tags = recipe ? recipe.items.map(it=>`<span class="record-item-tag">${it.name} ${it.amount}</span>`).join('') : '<span style="color:var(--text-light);font-size:12px">레시피 없음</span>';
+        return `<div class="day-record-item" style="border-left-color:${color}">
+          <div class="day-record-loc">📍 ${loc?loc.name:'알수없음'} ${recipe?`· 🧪 ${recipe.name}`:''}</div>
+          <div class="day-record-water">${loc?`💧 동당 ${loc.waterMin}분 × ${loc.count}동 = 총 ${loc.waterMin*loc.count}분`:''}</div>
+          <div class="day-record-tags">${tags}</div>
+          ${r.note?`<div class="record-note" style="margin-top:6px">📝 ${r.note}</div>`:''}
+          <div style="margin-top:8px;text-align:right"><button class="btn-sm btn-del" onclick="window._deleteRecord('${r.id}');closeModal('modal-day')">🗑 삭제</button></div>
+        </div>`;
+      }).join('')}</div>`;
+    }
+    openModal('modal-day');
+  }
+
+  // ─── MODAL UTILS ───
+  function openModal(id) { document.getElementById(id).classList.add('open'); document.body.style.overflow='hidden'; }
+  function closeModal(id) { document.getElementById(id).classList.remove('open'); document.body.style.overflow=''; }
+
+  document.querySelectorAll('.modal-overlay').forEach(overlay => {
+    overlay.addEventListener('click', e => { if(e.target===overlay) closeModal(overlay.id); });
+  });
+
+  function renderCurrentView() {
+    if (currentTab==='calendar') renderRecentRecords();
+    else if (currentTab==='records') renderRecords();
+    else if (currentTab==='recipes') renderRecipes();
+    else if (currentTab==='locations') renderLocations();
+  }
+
+  // ─── EXPOSE TO GLOBAL (for inline onclick handlers) ───
+  window.switchTab = switchTab;
+  window.handleFab = handleFab;
+  window.changeMonth = changeMonth;
+  window._openDayDetail = openDayDetail;
+  window._deleteRecord = deleteRecord;
+  window._deleteRecipe = deleteRecipe;
+  window._editRecipe = editRecipe;
+  window._deleteLocation = deleteLocation;
+  window.openRecordModal = openRecordModal;
+  window.saveRecord = saveRecord;
+  window.openRecipeModal = openRecipeModal;
+  window.saveRecipe = saveRecipe;
+  window.addRecipeItemInput = addRecipeItemInput;
+  window.openLocationModal = openLocationModal;
+  window.saveLocation = saveLocation;
+  window.closeModal = closeModal;
+
+  // ─── INIT ───
+  async function init() {
+    await load();
+    renderCalendar();
+    // 로딩 화면 제거
+    const overlay = document.getElementById('loading-overlay');
+    overlay.classList.add('hidden');
+    setTimeout(() => overlay.remove(), 300);
+  }
+
+  init();
+</script>
+</body>
+</html>
